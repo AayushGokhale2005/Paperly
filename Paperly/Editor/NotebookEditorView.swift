@@ -51,10 +51,10 @@ struct NotebookEditorView: View {
                     Button("Export PDF", systemImage: "doc.richtext") { export(pdf: true) }
                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).background(.quaternary, in: Circle()) }.accessibilityLabel("Notebook options")
             }.padding(.horizontal, 16).padding(.vertical, 8)
+            toolbar.padding(.vertical, 8)
             ContinuousNotebookView(session: session, resetRevision: session.zoomResetRevision)
 
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { toolbar.padding(.vertical, 8) }
         .background(Color(uiColor: .systemBackground))
         .toolbar(.hidden, for: .navigationBar)
         .task { await session.start() }
@@ -141,7 +141,7 @@ struct NotebookEditorView: View {
     }
     private var tools: some View {
         HStack(spacing: 2) {
-            ForEach(DrawingTool.allCases.filter { $0 != .image }, id: \.self) { tool in
+            ForEach(DrawingTool.allCases.filter { $0 != .image && $0 != .shape }, id: \.self) { tool in
                 Button {
                     if tool == .pen && model.tool == .pen { showingPenSettings = true }
                     else { model.tool = tool }
@@ -155,6 +155,21 @@ struct NotebookEditorView: View {
                         PenSettingsView(model: model).presentationCompactAdaptation(.sheet)
                     }
             }
+            Menu {
+                ForEach(NotebookShape.allCases) { shape in
+                    Button { model.preferences.shape = shape; model.tool = .shape } label: {
+                        Label(shape.rawValue, systemImage: shape.symbol)
+                    }
+                }
+                Divider()
+                Button("Return to pen", systemImage: "pencil.tip") { model.tool = model.preferences.lastInkTool }
+            } label: {
+                Image(systemName: model.tool == .shape ? model.preferences.shape.symbol : "square.on.circle")
+                    .font(.title3).frame(width: 44, height: 44)
+                    .background(model.tool == .shape ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12))
+            }.accessibilityLabel(model.tool == .shape ? "Shapes · \(model.preferences.shape.rawValue). Drag on the page to draw" : "Shapes")
+                .accessibilityAddTraits(model.tool == .shape ? .isSelected : [])
+                .disabled(model.loading || model.importingImage)
             Menu {
                 Button("Select and move images", systemImage: "hand.draw") { model.tool = .image }
                 Button("Insert from Files", systemImage: "folder") { importingImage = true }

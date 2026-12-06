@@ -61,7 +61,7 @@ Use the system family and semantic SwiftUI text styles with Dynamic Type. Librar
 
 The library uses the content inset and grid gap from frontmatter. Adaptive grid columns span (235–360 pt). Grid covers use the notebook-cover dimensions; the list uses smaller covers (54 × 70 pt). The heading offers grid/list presentation, while search and sort use native controls. The sidebar contains Library, Recents, populated Folders, Settings, and Google Drive connection status.
 
-Opening a notebook presents the editor full screen. Its page retains document dimensions and scales to fit the available area. The floating toolbar uses `ViewThatFits` to change from one row into two rows when needed, with safe areas preserved. Drawing controls have the frontmatter touch size; the page selector has a minimum height (44 pt).
+Opening a notebook presents the editor full screen. Its page retains document dimensions and scales to fit the available area. The writing toolbar sits below the editor header and above the page, and uses `ViewThatFits` to change from one row into two rows when needed, with safe areas preserved. Drawing controls have the frontmatter touch size; the page selector has a minimum height (44 pt).
 
 ## Elevation & Depth
 
@@ -132,3 +132,7 @@ Mac Catalyst retains the regular-width workspace and text editor rather than str
 Each saved recording shows playback, duration, date, transcript state, and the next available action. The first Whisper transcription clearly explains that a model download occurs once and inference remains local. Apple Intelligence creates native headings, paragraphs, bullets, and checklist blocks in the open document; it never presents generated text as a separate proprietary format. Busy, permission-denied, model-unavailable, empty, destructive-delete, and retry states use native progress, alerts, and confirmation controls.
 
 On iPhone, Audio note is an optional New-menu item controlled in Settings. It opens a focused full-screen recording task with elapsed time, a live metered waveform, Cancel, and one large Stop control. After Stop, the same screen communicates local transcription, Apple Intelligence generation, and saving before transitioning directly into the newly created text document. Unsupported devices never begin recording and instead state that Audio notes currently require an iPhone with Apple Intelligence.
+
+After an eraser gesture ends, restore the last selected inking tool (pen, pencil, or marker) immediately, retaining ink settings. Lasso and image selections do not replace that remembered tool. An explicit tool change takes precedence over automatic return.
+
+**Preset shapes.** The top writing toolbar includes a Shapes menu with line, arrow, rectangle, square, oval, circle, and triangle. Drag on the page to preview and size the selected outline using the current ink color and width; circle and square constrain proportions. Shapes are ordinary editable PencilKit strokes and use the same undo, save and PDF export behavior as handwriting. Apple Pencil only continues to restrict drawing input, and two-finger page navigation remains available. VoiceOver provides an insert-in-center action.

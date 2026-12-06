@@ -43,7 +43,9 @@
       "toolbar": {
         "material": "regularMaterial",
         "shape": "Capsule",
-        "adaptation": "ViewThatFits one or two rows"
+        "adaptation": "ViewThatFits one or two rows",
+        "placement": "Below the notebook header, above the canvas",
+        "eraserReturn": "On eraser lift, restore last selected pen, pencil or marker without resetting ink settings"
       },
       "persistence": {
         "defaultTemplate": {
@@ -191,7 +193,22 @@
       "pendingIPadUpdate": "User authorized October 22, 2026: signed build succeeded, installed over existing iPad app, launched and running process confirmed. Physical gesture feel and third-party PDF handoff still require device checks.",
       "universalValidation": "43 iOS + 22 core tests pass. Native phone tabs, shared workspace and text editor inspected; supplied phone-only logo confirmed at normal text size. No physical-device deployment in this pass."
     },
-    "previewPolicy": "Native components are documented as SwiftUI behavior; no HTML/CSS reconstruction is supplied."
+    "previewPolicy": "Native components are documented as SwiftUI behavior; no HTML/CSS reconstruction is supplied.",
+    "presetShapes": {
+      "placement": "Shapes menu in top writing toolbar",
+      "presets": [
+        "Line",
+        "Arrow",
+        "Rectangle",
+        "Square",
+        "Oval",
+        "Circle",
+        "Triangle"
+      ],
+      "interaction": "Drag preview; release inserts editable PencilKit ink using current color and width",
+      "accessibility": "Insert selected shape in center action",
+      "history": "One undo operation per inserted shape"
+    }
   },
   "narrative": {
     "overview": "The user-supplied Goodnotes-inspired reference screens govern this world: a quiet pale sidebar, blue selection, tactile pastel covers, white paper, and floating writing controls. Writing and finding notebooks take priority over decoration. Preserve this established direction when adding screens."

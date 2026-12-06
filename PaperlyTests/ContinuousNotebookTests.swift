@@ -132,3 +132,71 @@ extension ContinuousNotebookTests {
         await session.flushAll()
     }
 }
+
+
+extension ContinuousNotebookTests {
+    func testEraserLiftRestoresLastInkToolAndKeepsEraseUndoable() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = try NotebookRepository(root: root)
+        let manifest = try await repository.create(title: "Eraser return", template: .blank, cover: "blue")
+        let model = EditorViewModel(manifest: manifest, repository: repository)
+        model.loadPage(); await model.loadTask?.value
+        let point = PKStrokePoint(location: CGPoint(x: 50, y: 70), timeOffset: 0,
+            size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        let ink = PKDrawing(strokes: [PKStroke(ink: PKInk(.pencil, color: .red),
+            path: PKStrokePath(controlPoints: [point], creationDate: Date()))])
+        model.changed(ink)
+        let originalWidth = model.width
+        defer { model.width = originalWidth }
+        model.tool = .pencil; model.color = .red; model.width = 5
+        model.tool = .lasso; model.tool = .eraser
+        let canvas = PaperlyCanvasView(); canvas.setDrawingSilently(ink); model.canvas = canvas
+        let coordinator = WritingCanvas.Coordinator(model)
+        coordinator.canvasViewDidBeginUsingTool(canvas)
+        canvas.setDrawingSilently(PKDrawing())
+        coordinator.canvasViewDidEndUsingTool(canvas)
+        XCTAssertEqual(model.tool, .pencil)
+        XCTAssertEqual((canvas.tool as? PKInkingTool)?.inkType, .pencil)
+        XCTAssertEqual(model.color, .red); XCTAssertEqual(model.width, 5)
+        coordinator.commit(canvas)
+        XCTAssertTrue(model.drawing.strokes.isEmpty)
+        model.undo()
+        XCTAssertEqual(model.drawing.strokes.count, 1)
+        await model.flush()
+    }
+
+    func testEraserReturnDoesNotReplaceAnExplicitToolChange() {
+        let preferences = EditorPreferences()
+        preferences.tool = .marker
+        preferences.tool = .eraser
+        preferences.tool = .lasso
+        preferences.finishErasing()
+        XCTAssertEqual(preferences.tool, .lasso)
+        preferences.tool = .eraser
+        preferences.finishErasing()
+        XCTAssertEqual(preferences.tool, .marker)
+    }
+}
+
+extension ContinuousNotebookTests {
+    func testInsertedShapeSupportsUndoRedoAndRepositoryReload() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = try NotebookRepository(root: root)
+        let manifest = try await repository.create(title: "Shapes", template: .blank, cover: "blue")
+        let model = EditorViewModel(manifest: manifest, repository: repository)
+        model.loadPage(); await model.loadTask?.value
+        let canvas = PaperlyCanvasView(); model.canvas = canvas
+        model.insertShape(.arrow, from: CGPoint(x: 20, y: 30), to: CGPoint(x: 200, y: 160))
+        XCTAssertEqual(model.drawing.strokes.count, 3)
+        XCTAssertEqual(canvas.drawing.strokes.count, 3)
+        model.undo(); XCTAssertTrue(model.drawing.strokes.isEmpty)
+        model.redo(); XCTAssertEqual(model.drawing.strokes.count, 3)
+        await model.flush()
+        let reloaded = EditorViewModel(manifest: manifest, repository: repository)
+        reloaded.loadPage(); await reloaded.loadTask?.value
+        XCTAssertEqual(reloaded.drawing.strokes.count, 3)
+        XCTAssertNil(reloaded.error)
+    }
+}

@@ -105,6 +105,15 @@ struct DrawingSnapshot: @unchecked Sendable { let drawing: PKDrawing }
         guard !loading, !importingImage else { return }
         capturePendingCanvasChange(); history.redo(); historyRevision += 1
     }
+    func insertShape(_ shape: NotebookShape, from start: CGPoint, to end: CGPoint) {
+        guard !loading, !importingImage else { return }
+        let strokes = shape.strokes(from: start, to: end, color: UIColor(color), width: width)
+        guard !strokes.isEmpty else { return }
+        capturePendingCanvasChange()
+        let result = PKDrawing(strokes: drawing.strokes + strokes)
+        (canvas as? PaperlyCanvasView)?.setDrawingSilently(result)
+        changed(result, action: "Insert shape")
+    }
     func changed(_ value: PKDrawing, recordHistory: Bool = true, action: String = "Ink") {
         guard !loading else { return }
         if recordHistory, value != drawing { remember(snapshot, name: action) }
@@ -279,9 +288,9 @@ enum PenStyle: String, CaseIterable, Identifiable {
 }
 
 enum DrawingTool: String, CaseIterable {
-    case pen, pencil, marker, eraser, lasso, image
+    case pen, pencil, marker, eraser, lasso, image, shape
     var symbol: String {
-        switch self { case .pen: "pencil.tip"; case .pencil: "pencil"; case .marker: "highlighter"; case .eraser: "eraser"; case .lasso: "lasso"; case .image: "photo" }
+        switch self { case .pen: "pencil.tip"; case .pencil: "pencil"; case .marker: "highlighter"; case .eraser: "eraser"; case .lasso: "lasso"; case .image: "photo"; case .shape: "square.on.circle" }
     }
     func pkTool(color: UIColor, width: Double, penStyle: PenStyle = .fountain, precisionEraser: Bool = false) -> any PKTool {
         let color = PaperInk.color(color)
@@ -290,7 +299,7 @@ enum DrawingTool: String, CaseIterable {
         case .pencil: PKInkingTool(.pencil, color: color, width: width)
         case .marker: PKInkingTool(.marker, color: color.withAlphaComponent(0.4), width: width * 5)
         case .eraser: PKEraserTool(precisionEraser ? .bitmap : .vector)
-        case .lasso, .image: PKLassoTool()
+        case .lasso, .image, .shape: PKLassoTool()
         }
     }
 }

@@ -26,3 +26,63 @@ enum StrokeEditing {
     }
     private static func isPen(_ type: PKInk.InkType) -> Bool { type == .pen || type == .fountainPen || type == .monoline }
 }
+
+/// Geometric presets become ordinary PencilKit ink, keeping lasso, erasing,
+/// undo, serialization and PDF export on the same path as handwriting.
+enum NotebookShape: String, CaseIterable, Identifiable {
+    case line = "Line", arrow = "Arrow", rectangle = "Rectangle", square = "Square"
+    case ellipse = "Oval", circle = "Circle", triangle = "Triangle"
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .line: "line.diagonal"
+        case .arrow: "arrow.up.right"
+        case .rectangle: "rectangle"
+        case .square: "square"
+        case .ellipse: "oval"
+        case .circle: "circle"
+        case .triangle: "triangle"
+        }
+    }
+    func paths(from start: CGPoint, to end: CGPoint) -> [[CGPoint]] {
+        guard [start.x, start.y, end.x, end.y].allSatisfy(\.isFinite),
+              hypot(end.x - start.x, end.y - start.y) >= 8 else { return [] }
+        if self == .line { return [[start, end]] }
+        if self == .arrow {
+            let angle = atan2(end.y - start.y, end.x - start.x)
+            let length = min(22, hypot(end.x - start.x, end.y - start.y) * 0.3)
+            return [[start, end], [CGPoint(x: end.x - length * cos(angle - .pi / 6), y: end.y - length * sin(angle - .pi / 6)), end],
+                    [CGPoint(x: end.x - length * cos(angle + .pi / 6), y: end.y - length * sin(angle + .pi / 6)), end]]
+        }
+        var box = CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
+        guard box.width >= 8, box.height >= 8 else { return [] }
+        if self == .circle || self == .square {
+            let side = min(box.width, box.height)
+            box = CGRect(x: end.x >= start.x ? start.x : start.x - side,
+                         y: end.y >= start.y ? start.y : start.y - side, width: side, height: side)
+        }
+        if self == .ellipse || self == .circle {
+            return [(0...64).map { index in
+                let angle = CGFloat(index) * .pi * 2 / 64
+                return CGPoint(x: box.midX + cos(angle) * box.width / 2, y: box.midY + sin(angle) * box.height / 2)
+            }]
+        }
+        let corners = self == .triangle
+            ? [CGPoint(x: box.midX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
+            : [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
+        return corners.indices.map { [corners[$0], corners[($0 + 1) % corners.count]] }
+    }
+    func strokes(from start: CGPoint, to end: CGPoint, color: UIColor, width: Double) -> [PKStroke] {
+        let size = CGFloat(min(12, max(0.5, width)))
+        return paths(from: start, to: end).map { points in
+            let samples = points.enumerated().map { index, point in
+                PKStrokePoint(location: point, timeOffset: Double(index) / 60,
+                    size: CGSize(width: size, height: size), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            // Use the baseline pen ink so older iPadOS versions preserve the same
+            // ink type on disk; fixed point sizes keep these geometric strokes uniform.
+            return PKStroke(ink: PKInk(.pen, color: PaperInk.color(color)),
+                path: PKStrokePath(controlPoints: samples, creationDate: Date()))
+        }
+    }
+}

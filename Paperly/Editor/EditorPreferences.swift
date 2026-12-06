@@ -2,7 +2,20 @@ import SwiftUI
 import UIKit
 
 @MainActor @Observable final class EditorPreferences {
-    var tool: DrawingTool = .pen
+    private(set) var lastInkTool: DrawingTool = .pen
+    var tool: DrawingTool = .pen {
+        didSet {
+            switch tool {
+            case .pen, .pencil, .marker: lastInkTool = tool
+            case .eraser, .lasso, .image, .shape: break
+            }
+        }
+    }
+    func finishErasing() {
+        guard tool == .eraser else { return }
+        tool = lastInkTool
+    }
+    var shape: NotebookShape = .rectangle
     var color: Color = .blue
     var width: Double = 3 { didSet { UserDefaults.standard.set(width, forKey: "inkWidth") } }
     var penStyle: PenStyle = .fountain { didSet { UserDefaults.standard.set(penStyle.rawValue, forKey: "penStyle") } }

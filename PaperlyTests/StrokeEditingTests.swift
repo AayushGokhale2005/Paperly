@@ -98,3 +98,29 @@ final class StrokeEditingTests: XCTestCase {
             after: PKDrawing(strokes: [scribble()]), duration: 0.8, includeHighlighter: false))
     }
 }
+
+extension StrokeEditingTests {
+    func testPresetShapesSerializeAsEditableInk() throws {
+        let expectedCounts: [NotebookShape: Int] = [.line: 1, .arrow: 3, .rectangle: 4, .square: 4, .ellipse: 1, .circle: 1, .triangle: 3]
+        for shape in NotebookShape.allCases {
+            let strokes = shape.strokes(from: CGPoint(x: 180, y: 150), to: CGPoint(x: 20, y: 30), color: .black, width: 3)
+            let decoded = try PKDrawing(data: PKDrawing(strokes: strokes).dataRepresentation())
+            XCTAssertEqual(decoded.strokes.count, expectedCounts[shape], shape.rawValue)
+            XCTAssertEqual(decoded.strokes.map { $0.ink.inkType }, strokes.map { $0.ink.inkType }, shape.rawValue)
+            XCTAssertTrue(decoded.strokes.allSatisfy { !$0.renderBounds.isEmpty }, "\(shape.rawValue): \(decoded.strokes.map { $0.renderBounds })")
+        }
+    }
+    func testSquareAndCircleConstrainProportionsAndRejectAccidentalTaps() {
+        for shape in [NotebookShape.square, .circle] {
+            let points = shape.paths(from: CGPoint(x: 200, y: 160), to: CGPoint(x: 20, y: 40)).flatMap { $0 }
+            let width = points.map(\.x).max()! - points.map(\.x).min()!
+            let height = points.map(\.y).max()! - points.map(\.y).min()!
+            XCTAssertEqual(width, height, accuracy: 0.001)
+        }
+        for shape in NotebookShape.allCases {
+            XCTAssertTrue(shape.paths(from: .zero, to: CGPoint(x: 2, y: 2)).isEmpty)
+            XCTAssertTrue(shape.paths(from: CGPoint(x: CGFloat.nan, y: 0), to: CGPoint(x: 100, y: 100)).isEmpty)
+        }
+        XCTAssertTrue(NotebookShape.rectangle.paths(from: .zero, to: CGPoint(x: 100, y: 1)).isEmpty)
+    }
+}

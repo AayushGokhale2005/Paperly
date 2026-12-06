@@ -97,7 +97,7 @@ struct WritingCanvas: UIViewRepresentable {
             }
         }
         context.coordinator.wasLoading = model.loading
-        canvas.isUserInteractionEnabled = !model.loading && model.tool != .image && !model.importingImage
+        canvas.isUserInteractionEnabled = !model.loading && model.tool != .image && model.tool != .shape && !model.importingImage
     }
     static func dismantleUIView(_ canvas: PaperlyCanvasView, coordinator: Coordinator) {
         coordinator.debounce?.cancel()
@@ -115,6 +115,7 @@ struct WritingCanvas: UIViewRepresentable {
         var beforeTool = PKDrawing()
         var toolStarted: TimeInterval = 0
         var usingTool = false
+        var startedWithEraser = false
         var completedTool: (before: PKDrawing, duration: TimeInterval, scribble: Bool, highlighter: Bool)?
         init(_ model: EditorViewModel) { self.model = model }
         func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
@@ -122,6 +123,7 @@ struct WritingCanvas: UIViewRepresentable {
             model.onFocus?()
             commit(canvasView)
             if canvasView.drawing != model.drawing { model.changed(canvasView.drawing) }
+            startedWithEraser = model.tool == .eraser
             beforeTool = canvasView.drawing
             toolStarted = ProcessInfo.processInfo.systemUptime; usingTool = true
         }
@@ -143,6 +145,14 @@ struct WritingCanvas: UIViewRepresentable {
             // Final Pencil pressure may arrive after didEndUsingTool. Each late callback
             // restarts this short quiet period; the next tool begin commits synchronously.
             canvasViewDrawingDidChange(canvasView)
+            if startedWithEraser {
+                startedWithEraser = false
+                model.preferences.finishErasing()
+                // Apply synchronously so a quick next Pencil stroke uses ink, even
+                // before SwiftUI refreshes every visible page's shared preferences.
+                canvasView.tool = model.tool.pkTool(color: UIColor(model.color), width: model.width,
+                    penStyle: model.penStyle, precisionEraser: model.precisionEraser)
+            }
         }
         func commit(_ canvasView: PKCanvasView) {
             debounce?.cancel(); debounce = nil
@@ -202,5 +212,82 @@ struct PDFPageSurface: UIViewRepresentable {
         guard context.coordinator.page !== page else { return }
         context.coordinator.page = page
         let doc = PDFDocument(); if let copy = page.copy() as? PDFPage { doc.insert(copy, at: 0) }; view.document = doc
+    }
+}
+
+struct ShapePlacementCanvas: UIViewRepresentable {
+    @Bindable var model: EditorViewModel
+    func makeUIView(context: Context) -> ShapePlacementView { ShapePlacementView() }
+    func updateUIView(_ view: ShapePlacementView, context: Context) {
+        view.model = model
+        view.isUserInteractionEnabled = model.tool == .shape && !model.loading && !model.importingImage
+        view.accessibilityElementsHidden = !view.isUserInteractionEnabled
+        view.pan.allowedTouchTypes = model.pencilOnly ? [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+            : [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
+    }
+    static func dismantleUIView(_ view: ShapePlacementView, coordinator: ()) { view.cancelPlacement() }
+}
+
+final class ShapePlacementView: UIView {
+    var model: EditorViewModel?
+    private let preview = CAShapeLayer()
+    private var start: CGPoint?
+    private var placingShape: NotebookShape = .rectangle
+    lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(place(_:)))
+    init() {
+        super.init(frame: .zero)
+        backgroundColor = .clear; isOpaque = false
+        preview.fillColor = UIColor.clear.cgColor
+        preview.lineCap = .round; preview.lineJoin = .round
+        layer.addSublayer(preview)
+        pan.maximumNumberOfTouches = 1
+        addGestureRecognizer(pan)
+        isAccessibilityElement = true
+        accessibilityLabel = "Shape canvas. Drag to size the selected shape."
+        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Insert selected shape in center", target: self, selector: #selector(insertCenteredShape))]
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    private func point(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: min(max(0, point.x), bounds.width), y: min(max(0, point.y), bounds.height))
+    }
+    func cancelPlacement() {
+        preview.path = nil; start = nil; model?.isDrawing = false
+    }
+    @objc private func insertCenteredShape() -> Bool {
+        guard let model, model.tool == .shape, !model.loading else { return false }
+        model.onFocus?()
+        let halfWidth = min(100, bounds.width / 4), halfHeight = min(75, bounds.height / 4)
+        model.insertShape(model.preferences.shape,
+            from: CGPoint(x: bounds.midX - halfWidth, y: bounds.midY - halfHeight),
+            to: CGPoint(x: bounds.midX + halfWidth, y: bounds.midY + halfHeight))
+        return true
+    }
+    @objc private func place(_ gesture: UIPanGestureRecognizer) {
+        guard let model, model.tool == .shape, !model.loading else { cancelPlacement(); return }
+        let end = point(gesture.location(in: self))
+        switch gesture.state {
+        case .began:
+            model.onFocus?(); model.isDrawing = true
+            let translation = gesture.translation(in: self)
+            start = point(CGPoint(x: end.x - translation.x, y: end.y - translation.y))
+            placingShape = model.preferences.shape
+            preview.strokeColor = PaperInk.color(UIColor(model.color)).cgColor
+            preview.lineWidth = model.width
+            fallthrough
+        case .changed:
+            guard let start else { return }
+            let path = CGMutablePath()
+            for points in placingShape.paths(from: start, to: end) {
+                guard let first = points.first else { continue }
+                path.move(to: first)
+                for point in points.dropFirst() { path.addLine(to: point) }
+            }
+            CATransaction.begin(); CATransaction.setDisableActions(true); preview.path = path; CATransaction.commit()
+        case .ended:
+            if let start { model.insertShape(placingShape, from: start, to: end) }
+            cancelPlacement()
+        case .cancelled, .failed: cancelPlacement()
+        default: break
+        }
     }
 }

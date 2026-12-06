@@ -99,6 +99,7 @@ struct NotebookPageSurface: View {
             if let index = model.page.pdfPage, let page = pdf?.page(at: index) { PDFPageSurface(page: page) }
             NotebookImagesView(model: model)
             WritingCanvas(model: model)
+            ShapePlacementCanvas(model: model)
             if model.loading { ProgressView().controlSize(.large) }
         }
         .frame(width: model.page.width, height: model.page.height)
